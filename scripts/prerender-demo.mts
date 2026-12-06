@@ -16,7 +16,7 @@ const outDir = path.join(root, "public/demo/renders");
 const mapFile = path.join(root, "src/lib/demo-renders.json");
 
 const clothsy = new Clothsy();
-const renders: Record<string, string> = JSON.parse(await readFile(mapFile, "utf8"));
+const renders: Record<string, { url: string; split: boolean }> = JSON.parse(await readFile(mapFile, "utf8"));
 await mkdir(outDir, { recursive: true });
 
 async function upload(publicPath: string) {
@@ -39,28 +39,42 @@ for (const persona of PERSONAS) {
     for (const step of plan.steps) {
       const key = demoRenderKey(persona.id, step.key);
       if (renders[key]) {
-        resultBytes[step.key] = await readFile(path.join(root, "public", renders[key]));
+        resultBytes[step.key] = await readFile(path.join(root, "public", renders[key].url));
         continue;
       }
-      const person =
-        step.parentKey === null
-          ? personId
-          : (await clothsy.images.upload(resultBytes[step.parentKey], { contentType: "image/jpeg" })).id;
+      if (step.parentKey !== null && !resultBytes[step.parentKey]) continue;
+      const render = async (person: string) => {
+        const created = await clothsy.tryons.create({
+          person: { imageId: person },
+          garment: { imageId: garmentIds[step.garment.id] },
+          title: step.garment.name,
+          consent: true,
+          idempotencyKey: `demo_${randomUUID()}`,
+        });
+        return clothsy.tryons.waitFor(created.id);
+      };
       const t0 = Date.now();
-      const created = await clothsy.tryons.create({
-        person: { imageId: person },
-        garment: { imageId: garmentIds[step.garment.id] },
-        title: step.garment.name,
-        consent: true,
-        idempotencyKey: `demo_${randomUUID()}`,
-      });
-      const done = await clothsy.tryons.waitFor(created.id);
+      let split = step.parentKey !== null && renders[demoRenderKey(persona.id, step.parentKey)]?.split === true;
+      let done;
+      if (step.parentKey === null) {
+        done = await render(personId);
+      } else {
+        try {
+          done = await render((await clothsy.images.upload(resultBytes[step.parentKey], { contentType: "image/jpeg" })).id);
+        } catch (err) {
+          // Same fallback as the app: render this layer on the original photo and mark the look as split.
+          if (!(err instanceof Error && "code" in err && (err.code === "IMAGE_REJECTED" || err.code === "PERSON_PHOTO_REJECTED"))) throw err;
+          console.log(`${key}: chained photo refused, rendering on the original photo`);
+          done = await render(personId);
+          split = true;
+        }
+      }
       const res = await fetch(done.resultUrl);
       const bytes = new Uint8Array(await res.arrayBuffer());
       resultBytes[step.key] = bytes;
       const file = `${persona.id}-${createHash("sha1").update(step.key).digest("hex").slice(0, 10)}.jpg`;
       await writeFile(path.join(outDir, file), bytes);
-      renders[key] = `/demo/renders/${file}`;
+      renders[key] = { url: `/demo/renders/${file}`, split };
       await writeFile(mapFile, JSON.stringify(renders, null, 2) + "\n");
       console.log(`${key} -> ${file} (${Math.round((Date.now() - t0) / 1000)}s)`);
     }

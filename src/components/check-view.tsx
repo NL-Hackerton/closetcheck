@@ -162,7 +162,7 @@ export function OutfitResults({
               <p className="font-medium">Look {i + 1}</p>
               <p className="text-muted">{names}</p>
               {s?.state === "done" && s.split && (
-                <p className="mt-1 text-xs text-think">The engine wouldn't layer this on the previous look, so this piece is shown on your original photo.</p>
+                <p className="mt-1 text-xs text-think">The engine wouldn&apos;t layer this on the previous look, so this piece is shown on your original photo and the look is incomplete.</p>
               )}
             </figcaption>
           </figure>

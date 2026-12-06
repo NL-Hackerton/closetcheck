@@ -39,7 +39,8 @@ function scoreOutfit(garments: Garment[]): Outfit {
 
 /**
  * Every complete look that contains `item`, built from `item` plus the closet:
- * top + bottom, or dress alone, each optionally finished with one outer layer.
+ * a top with an owned bottom, a bottom with an owned top, a dress with an owned
+ * outer layer, or an outer layer over an owned top + bottom or dress.
  */
 export function outfitsWith(item: Garment, closet: Garment[]): Outfit[] {
   const pool = closet.filter((g) => g.id !== item.id);
@@ -53,7 +54,7 @@ export function outfitsWith(item: Garment, closet: Garment[]): Outfit[] {
       for (const t of by("top")) bases.push([t, item]);
       break;
     case "dress":
-      bases.push([item]);
+      for (const o of by("outerwear")) bases.push([item, o]);
       break;
     case "outerwear":
       for (const t of by("top")) for (const b of by("bottom")) bases.push([t, b, item]);
@@ -95,6 +96,17 @@ export function decide(candidate: Candidate, closet: Garment[]): Verdict {
     holdReasons.push(`The listing photo is ${candidate.photoIssues.map((i) => i.replace("_", " ")).join(", ")}, so the preview may not match the real item.`);
   }
   if (closet.length < 2) holdReasons.push("Add at least two pieces you own so there is something to match against.");
+  else {
+    const has = (c: Garment["category"]) => closet.some((g) => g.category === c);
+    const partner: Record<Garment["category"], string | null> = {
+      top: has("bottom") ? null : "a bottom",
+      bottom: has("top") ? null : "a top",
+      dress: has("outerwear") ? null : "an outer layer",
+      outerwear: (has("top") && has("bottom")) || has("dress") ? null : "a top and a bottom (or a dress)",
+    };
+    const missing = candidate.unsupportedKind ? null : partner[candidate.category];
+    if (missing) holdReasons.push(`Add ${missing} you own so there is something to pair it with.`);
+  }
 
   const base = { newOutfits: outfits, duplicates, costPerWear, estimatedWears };
 
@@ -116,7 +128,8 @@ export function decide(candidate: Candidate, closet: Garment[]): Verdict {
   reasons.push("Fit and size can't be judged from a photo. Check the measurements in the listing.");
 
   if (outfits.length === 0 || (duplicates.length > 0 && outfits.length <= 1)) {
-    return { ...base, kind: "skip", headline: "Skip — your closet already covers this", reasons };
+    const headline = duplicates.length > 0 ? "Skip — your closet already covers this" : "Skip — it doesn't go with what you own";
+    return { ...base, kind: "skip", headline, reasons };
   }
   if (outfits.length <= 2 || (costPerWear !== null && costPerWear > HIGH_COST_PER_WEAR)) {
     return { ...base, kind: "think_twice", headline: "Think twice — it adds a little", reasons };

@@ -1,3 +1,14 @@
 {
-  "mia:black-wide-trousers": "/demo/renders/mia-57db1bddd4.jpg"
+  "mia:black-wide-trousers": {
+    "url": "/demo/renders/mia-57db1bddd4.jpg",
+    "split": false
+  },
+  "mia:black-wide-trousers>white-shirt": {
+    "url": "/demo/renders/mia-f4d56b1889.jpg",
+    "split": true
+  },
+  "mia:black-wide-trousers>white-shirt>resale-camel-coat": {
+    "url": "/demo/renders/mia-49c5128dd2.jpg",
+    "split": true
+  }
 }

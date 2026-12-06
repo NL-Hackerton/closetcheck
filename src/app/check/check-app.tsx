@@ -3,9 +3,9 @@
 import { Camera, Link2, Loader2, Plus, Sparkles, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GarmentTile, OutfitResults, RenderTimeline, VerdictCard } from "@/components/check-view";
-import { ApiError, getQuota, reserveTryOns } from "@/lib/client/api";
+import { getQuota, reserveTryOns } from "@/lib/client/api";
 import { dominantColor, photoIssues, prepareImage } from "@/lib/client/image";
-import { runPlan, type StepStatus } from "@/lib/client/render";
+import { remainingCredits, runPlan, type StepStatus } from "@/lib/client/render";
 import { type ClosetItem, ensureUploaded, loadCloset, loadPerson, saveCloset, savePerson, type StoredPhoto } from "@/lib/client/store";
 import { PERSONAS } from "@/lib/demo";
 import { planRenders } from "@/lib/engine/planner";
@@ -32,21 +32,29 @@ const ISSUE_TEXT: Record<PhotoIssue, string> = {
   not_portrait: "not a full-length portrait",
 };
 
-type Draft = { photo: StoredPhoto; preview: string; color: Garment["color"] };
-type CandidateDraft = Draft & { name: string; category: Category | "other"; formality: Formality; price: string };
+type Draft = { photo: StoredPhoto; color: Garment["color"] };
+/** `uid` changes with every new listing photo, so render keys of different listings never collide. */
+type CandidateDraft = Draft & { uid: string; name: string; category: Category | "other"; formality: Formality; price: string };
 
 async function analyse(file: Blob, kind: "person" | "garment"): Promise<Draft> {
   const { blob, bitmap } = await prepareImage(file);
   const issues = photoIssues(bitmap, kind);
   const color = dominantColor(bitmap);
   bitmap.close();
-  return { photo: { blob, issues }, preview: URL.createObjectURL(blob), color };
+  return { photo: { blob, issues }, color };
 }
 
-function useObjectUrl(blob: Blob | undefined): string | undefined {
-  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : undefined), [blob]);
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
-  return url;
+/** Object URLs created and revoked inside one effect (safe under Strict Mode double-invocation). */
+function useObjectUrls(blobs: Blob[]): string[] {
+  const [urls, setUrls] = useState<string[]>([]);
+  useEffect(() => {
+    const next = blobs.map((b) => URL.createObjectURL(b));
+    // Object URLs are an external resource: create and revoke them in the same effect.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setUrls(next);
+    return () => next.forEach((u) => URL.revokeObjectURL(u));
+  }, [blobs]);
+  return urls;
 }
 
 export function CheckApp() {
@@ -59,7 +67,12 @@ export function CheckApp() {
   const [error, setError] = useState<string | null>(null);
   const [statuses, setStatuses] = useState<Record<string, StepStatus>>({});
   const [quota, setQuota] = useState<{ remainingForVisitor: number; liveAvailable: boolean } | null>(null);
-  const personUrl = useObjectUrl(person?.blob);
+  const personBlobs = useMemo(() => (person ? [person.blob] : []), [person]);
+  const [personUrl] = useObjectUrls(personBlobs);
+  const candidateBlob = candidate?.photo.blob;
+  const candidateBlobs = useMemo(() => (candidateBlob ? [candidateBlob] : []), [candidateBlob]);
+  const [candidateUrl] = useObjectUrls(candidateBlobs);
+  const generation = useRef(0);
 
   useEffect(() => {
     (async () => {
@@ -72,8 +85,16 @@ export function CheckApp() {
     getQuota().then(setQuota, () => setQuota(null));
   }, []);
 
-  const closetUrls = useMemo(() => closet.map((c) => URL.createObjectURL(c.photo.blob)), [closet]);
-  useEffect(() => () => closetUrls.forEach((u) => URL.revokeObjectURL(u)), [closetUrls]);
+  const closetBlobs = useMemo(() => closet.map((c) => c.photo.blob), [closet]);
+  const closetUrls = useObjectUrls(closetBlobs);
+
+  /** Apply a closet change to the latest state and persist exactly what is shown. */
+  const updateCloset = (fn: (prev: ClosetItem[]) => ClosetItem[]) =>
+    setCloset((prev) => {
+      const next = fn(prev);
+      void saveCloset(next);
+      return next;
+    });
 
   const guard = async (label: string, fn: () => Promise<void>) => {
     setBusy(label);
@@ -90,12 +111,11 @@ export function CheckApp() {
   const onPersonFile = (file: File) =>
     guard("Checking your photo…", async () => {
       const d = await analyse(file, "person");
-      URL.revokeObjectURL(d.preview);
       await savePerson(d.photo);
       setPerson(d.photo);
     });
 
-  const useSampleCloset = (personaId: string) =>
+  const loadSampleCloset = (personaId: string) =>
     guard("Loading sample closet…", async () => {
       const persona = PERSONAS.find((p) => p.id === personaId)!;
       const items: ClosetItem[] = [];
@@ -103,33 +123,26 @@ export function CheckApp() {
         const blob = await (await fetch(g.image)).blob();
         items.push({ garment: { id: g.id, name: g.name, category: g.category, formality: g.formality, color: g.color }, photo: { blob, issues: [] } });
       }
-      await saveCloset(items);
-      setCloset(items);
+      updateCloset(() => items);
     });
 
   const addClosetItem = (file: File, name: string, category: Category, formality: Formality) =>
     guard("Reading the garment…", async () => {
       const d = await analyse(file, "garment");
-      URL.revokeObjectURL(d.preview);
       const item: ClosetItem = {
         garment: { id: `own-${crypto.randomUUID().slice(0, 8)}`, name: name || "My piece", category, formality, color: d.color },
         photo: d.photo,
       };
-      const next = [...closet, item];
-      await saveCloset(next);
-      setCloset(next);
+      updateCloset((prev) => [...prev, item]);
     });
 
-  const removeClosetItem = async (id: string) => {
-    const next = closet.filter((c) => c.garment.id !== id);
-    await saveCloset(next);
-    setCloset(next);
-  };
+  const removeClosetItem = (id: string) => updateCloset((prev) => prev.filter((c) => c.garment.id !== id));
 
   const setCandidateFile = (file: Blob, defaults: Partial<CandidateDraft> = {}) =>
     guard("Reading the listing photo…", async () => {
       const d = await analyse(file, "garment");
-      setCandidate({ ...d, name: "Listing item", category: "top", formality: 1, price: "", ...defaults });
+      generation.current++;
+      setCandidate({ ...d, uid: crypto.randomUUID().slice(0, 8), name: "Listing item", category: "top", formality: 1, price: "", ...defaults });
       setStatuses({});
     });
 
@@ -141,7 +154,8 @@ export function CheckApp() {
       const img = await fetch(`/api/listing?image=${encodeURIComponent(info.imageUrl)}`);
       if (!img.ok) throw new Error("That listing image couldn't be loaded. Upload a screenshot or photo instead.");
       const d = await analyse(await img.blob(), "garment");
-      setCandidate({ ...d, name: (info.title ?? "Listing item").slice(0, 80), category: "top", formality: 1, price: info.price ? String(info.price) : "" });
+      generation.current++;
+      setCandidate({ ...d, uid: crypto.randomUUID().slice(0, 8), name: (info.title ?? "Listing item").slice(0, 80), category: "top", formality: 1, price: info.price ? String(info.price) : "" });
       setStatuses({});
     });
 
@@ -164,7 +178,7 @@ export function CheckApp() {
     if (!candidate) return null;
     const price = Number.parseFloat(candidate.price);
     return {
-      id: "candidate",
+      id: `candidate-${candidate.uid}`,
       name: candidate.name,
       category: candidate.category === "other" ? "top" : candidate.category,
       formality: candidate.formality,
@@ -185,36 +199,42 @@ export function CheckApp() {
     guard("Starting try-ons…", async () => {
       if (!person || !candidate || !candidateGarment) return;
       if (!consent) throw new Error("Please confirm the consent box first.");
+      const gen = generation.current;
       const up = await ensureUploaded(person, "upload shopper photo");
       if (up !== person) {
         await savePerson(up);
         setPerson(up);
       }
       const garmentImageIds: Record<string, string> = {};
-      const nextCloset = [...closet];
+      const refreshed: Record<string, StoredPhoto> = {};
       for (const step of plan.steps) {
         const id = step.garment.id;
         if (garmentImageIds[id]) continue;
-        if (id === "candidate") {
+        if (id === candidateGarment.id) {
           const c = await ensureUploaded(candidate.photo, "upload listing photo");
-          setCandidate({ ...candidate, photo: c });
+          setCandidate((prev) => (prev && prev.uid === candidate.uid ? { ...prev, photo: c } : prev));
           garmentImageIds[id] = c.imageId!;
         } else {
-          const idx = nextCloset.findIndex((c) => c.garment.id === id);
-          const photo = await ensureUploaded(nextCloset[idx].photo, `upload ${nextCloset[idx].garment.name}`);
-          nextCloset[idx] = { ...nextCloset[idx], photo };
+          const item = closet.find((c) => c.garment.id === id)!;
+          const photo = await ensureUploaded(item.photo, `upload ${item.garment.name}`);
+          refreshed[id] = photo;
           garmentImageIds[id] = photo.imageId!;
         }
       }
-      await saveCloset(nextCloset);
-      setCloset(nextCloset);
-      const { ticket } = await reserveTryOns(plan.credits);
+      updateCloset((prev) => prev.map((c) => (refreshed[c.garment.id] ? { ...c, photo: refreshed[c.garment.id] } : c)));
+      const previous = statuses;
+      const needed = remainingCredits(plan, previous);
+      if (needed === 0) return;
+      const { ticket } = await reserveTryOns(needed);
       setBusy(null);
-      await runPlan(plan, { personImageId: up.imageId!, garmentImageIds, runKey: crypto.randomUUID().replace(/-/g, ""), ticket }, (key, s) =>
-        setStatuses((prev) => ({ ...prev, [key]: s })),
+      await runPlan(
+        plan,
+        { personImageId: up.imageId!, garmentImageIds, runKey: crypto.randomUUID().replace(/-/g, ""), ticket, previous },
+        // Ignore updates from a check whose listing has since been replaced.
+        (key, s) => generation.current === gen && setStatuses((prev) => ({ ...prev, [key]: s })),
       );
       getQuota().then(setQuota, () => undefined);
-    }).catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
+    });
 
   if (!loaded) return <p className="p-8 text-muted">Loading your closet…</p>;
 
@@ -261,7 +281,7 @@ export function CheckApp() {
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
               <span className="text-muted">No time? Start from a sample closet:</span>
               {PERSONAS.map((p) => (
-                <button key={p.id} type="button" onClick={() => useSampleCloset(p.id)} className="rounded-full bg-paper px-3 py-1 font-medium">
+                <button key={p.id} type="button" onClick={() => loadSampleCloset(p.id)} className="rounded-full bg-paper px-3 py-1 font-medium">
                   {p.name}&apos;s closet
                 </button>
               ))}
@@ -292,7 +312,7 @@ export function CheckApp() {
           {candidate && (
             <div className="mt-4 grid grid-cols-[96px_1fr] gap-3 text-sm">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={candidate.preview} alt="Listing photo" className="h-24 w-24 rounded-xl bg-white object-contain" />
+              <img src={candidateUrl} alt="Listing photo" className="h-24 w-24 rounded-xl bg-white object-contain" />
               <div className="grid grid-cols-2 gap-2">
                 <label className="col-span-2">
                   <span className="text-xs text-muted">Name</span>

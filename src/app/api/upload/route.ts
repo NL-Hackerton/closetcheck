@@ -18,7 +18,7 @@ export async function POST(request: Request) {
       if (!resultUrl || !isClothsyResultUrl(resultUrl)) {
         return Response.json({ error: "Only Clothsy result URLs can be chained.", code: "INVALID_REQUEST" }, { status: 400 });
       }
-      const res = await fetch(resultUrl, { redirect: "error" });
+      const res = await fetch(resultUrl, { redirect: "error", signal: AbortSignal.timeout(15000) });
       if (!res.ok) {
         return Response.json({ error: "That look has expired. Render it again.", code: "RESULT_EXPIRED" }, { status: 410 });
       }

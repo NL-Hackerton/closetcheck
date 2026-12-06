@@ -69,3 +69,17 @@ describe("render planner", () => {
     }
   });
 });
+
+describe("verdict edge cases", () => {
+  it("holds instead of skipping when the closet has nothing to pair with", () => {
+    const tops = [g("white-tee", "top", [245, 245, 240]), g("cream-knit", "top", [238, 230, 210])];
+    const v = decide(candidate(g("navy-top", "top", [30, 40, 75])), tops);
+    expect(v.kind).toBe("hold");
+  });
+
+  it("pairs a dress with owned outer layers only", () => {
+    const withCoat = [...closet, g("trench", "outerwear", [190, 160, 120])];
+    expect(newOutfits(g("black-dress", "dress", [25, 25, 25]), withCoat).outfits).toHaveLength(1);
+    expect(decide(candidate(g("black-dress", "dress", [25, 25, 25])), closet).kind).toBe("hold");
+  });
+});

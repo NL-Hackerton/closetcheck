@@ -1,4 +1,4 @@
-import { quotaStatus, reserve } from "@/lib/server/quota";
+import { MAX_RESERVATION, quotaStatus, reserve } from "@/lib/server/quota";
 
 export async function GET() {
   const status = await quotaStatus();
@@ -8,7 +8,7 @@ export async function GET() {
 /** Reserve live try-ons for one check: `{ count }` → `{ ticket, count }`. */
 export async function POST(request: Request) {
   const { count } = (await request.json().catch(() => ({}))) as { count?: number };
-  if (!Number.isInteger(count) || count! < 1 || count! > 4) {
+  if (!Number.isInteger(count) || count! < 1 || count! > MAX_RESERVATION) {
     return Response.json({ error: "Invalid request.", code: "INVALID_REQUEST" }, { status: 400 });
   }
   const r = await reserve(count!);

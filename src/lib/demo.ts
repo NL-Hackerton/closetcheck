@@ -77,7 +77,7 @@ export const PERSONAS: Persona[] = [
 ];
 
 /** Pre-rendered try-on images (original Clothsy output bytes), keyed by persona and render-tree step. */
-export const DEMO_RENDERS = renders as Record<string, string>;
+export const DEMO_RENDERS: Record<string, { url: string; split: boolean }> = renders;
 
 export function demoRenderKey(personaId: string, stepKey: string): string {
   return `${personaId}:${stepKey}`;

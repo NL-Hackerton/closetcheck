@@ -18,9 +18,9 @@ export function DemoPanel() {
     const plan = planRenders(verdict.newOutfits);
     const statuses: Record<string, StepStatus> = {};
     for (const step of plan.steps) {
-      const url = DEMO_RENDERS[demoRenderKey(persona.id, step.key)];
-      statuses[step.key] = url
-        ? { state: "done", resultUrl: url, ms: 20000, split: false }
+      const r = DEMO_RENDERS[demoRenderKey(persona.id, step.key)];
+      statuses[step.key] = r
+        ? { state: "done", resultUrl: r.url, ms: 20000, split: r.split }
         : { state: "failed", message: "Not pre-rendered — try it live in My closet.", code: "NOT_RENDERED" };
     }
     return { verdict, plan, statuses };
