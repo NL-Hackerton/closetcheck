@@ -3,7 +3,7 @@
 import { Camera, Link2, Loader2, Plus, Sparkles, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { GarmentTile, OutfitResults, RenderTimeline, VerdictCard } from "@/components/check-view";
-import { ApiError, getQuota } from "@/lib/client/api";
+import { ApiError, getQuota, reserveTryOns } from "@/lib/client/api";
 import { dominantColor, photoIssues, prepareImage } from "@/lib/client/image";
 import { runPlan, type StepStatus } from "@/lib/client/render";
 import { type ClosetItem, ensureUploaded, loadCloset, loadPerson, saveCloset, savePerson, type StoredPhoto } from "@/lib/client/store";
@@ -208,8 +208,9 @@ export function CheckApp() {
       }
       await saveCloset(nextCloset);
       setCloset(nextCloset);
+      const { ticket } = await reserveTryOns(plan.credits);
       setBusy(null);
-      await runPlan(plan, { personImageId: up.imageId!, garmentImageIds, runKey: crypto.randomUUID().replace(/-/g, "") }, (key, s) =>
+      await runPlan(plan, { personImageId: up.imageId!, garmentImageIds, runKey: crypto.randomUUID().replace(/-/g, ""), ticket }, (key, s) =>
         setStatuses((prev) => ({ ...prev, [key]: s })),
       );
       getQuota().then(setQuota, () => undefined);
@@ -377,7 +378,7 @@ function AddGarmentForm({ onAdd }: { onAdd: (file: File, name: string, category:
   const [formality, setFormality] = useState<Formality>(1);
   return (
     <form
-      className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-[1fr_1fr_1fr_auto]"
+      className="mt-4 grid grid-cols-2 gap-2 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
         if (!file) return;
@@ -386,18 +387,18 @@ function AddGarmentForm({ onAdd }: { onAdd: (file: File, name: string, category:
         setName("");
       }}
     >
-      <label className="col-span-2 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2 sm:col-span-4">
+      <label className="col-span-2 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2">
         <Upload size={16} aria-hidden /> {file ? file.name : "Garment photo"}
         <input type="file" accept="image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </label>
-      <input placeholder="Name (e.g. Black jeans)" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-line px-2 py-1.5" aria-label="Garment name" />
+      <input placeholder="Name (e.g. Black jeans)" value={name} onChange={(e) => setName(e.target.value)} className="col-span-2 rounded-lg border border-line px-2 py-1.5" aria-label="Garment name" />
       <select value={category} onChange={(e) => setCategory(e.target.value as Category)} className="rounded-lg border border-line px-2 py-1.5" aria-label="Type">
         {CATEGORIES.filter((c) => c.value !== "other").map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
       </select>
       <select value={formality} onChange={(e) => setFormality(Number(e.target.value) as Formality)} className="rounded-lg border border-line px-2 py-1.5" aria-label="Style">
         {FORMALITY.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
       </select>
-      <button type="submit" disabled={!file} className="inline-flex items-center justify-center gap-1 rounded-full bg-ink px-4 py-1.5 font-medium text-white disabled:opacity-40">
+      <button type="submit" disabled={!file} className="col-span-2 inline-flex items-center justify-center gap-1 rounded-full bg-ink px-4 py-2 font-medium text-white disabled:opacity-40">
         <Plus size={16} aria-hidden /> Add
       </button>
     </form>

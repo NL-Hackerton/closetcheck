@@ -1,5 +1,5 @@
 import { clothsy, toFailure } from "@/lib/server/clothsy";
-import { takeLiveTryOn } from "@/lib/server/quota";
+import { checkTicket } from "@/lib/server/quota";
 
 type Body = {
   personImageId?: string;
@@ -8,6 +8,8 @@ type Body = {
   consent?: boolean;
   /** Client-generated key, reused when the client retries the same click. */
   requestKey?: string;
+  /** Signed reservation from POST /api/quota. */
+  ticket?: string;
 };
 
 const KEY_RE = /^[A-Za-z0-9_-]{8,128}$/;
@@ -25,11 +27,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const blocked = await takeLiveTryOn();
+    const blocked = await checkTicket(body.ticket);
     if (blocked) {
       const error =
-        blocked === "VISITOR_LIMIT"
-          ? "You've used today's live try-ons. The pre-rendered demo looks are still here."
+        blocked === "NO_TICKET"
+          ? "This check expired. Press the button again."
           : "Live try-ons are paused to keep credits for judging. The pre-rendered demo looks are still here.";
       return Response.json({ error, code: blocked }, { status: 429 });
     }

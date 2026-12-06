@@ -55,6 +55,7 @@ export function startTryOn(params: {
   garmentImageId: string;
   title: string;
   requestKey: string;
+  ticket: string;
 }): Promise<{ id: string; status: string }> {
   return call(
     "POST",
@@ -72,4 +73,8 @@ export function getTryOn(id: string): Promise<TryOnState> {
 
 export function getQuota(): Promise<{ remainingForVisitor: number; liveAvailable: boolean }> {
   return call("GET", "/api/quota", {});
+}
+
+export function reserveTryOns(count: number): Promise<{ ticket: string; count: number }> {
+  return call("POST", "/api/quota", { body: JSON.stringify({ count }), headers: { "content-type": "application/json" } }, `reserve ${count} try-ons`);
 }

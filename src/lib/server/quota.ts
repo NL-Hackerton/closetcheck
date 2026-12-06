@@ -69,12 +69,32 @@ export async function quotaStatus(): Promise<QuotaStatus> {
   };
 }
 
-/** Reserve one live try-on for this visitor. Returns null when allowed, or a reason code. */
-export async function takeLiveTryOn(count = 1): Promise<null | "VISITOR_LIMIT" | "CREDIT_RESERVE"> {
+export type Reservation = { ticket: string; count: number };
+
+/**
+ * Reserve a whole render plan in one request (so parallel try-on calls can't race
+ * the cookie). Returns a signed ticket that /api/tryon spends one step at a time.
+ */
+export async function reserve(count: number): Promise<Reservation | "VISITOR_LIMIT" | "CREDIT_RESERVE"> {
   const q = await read();
   if (q.used + count > VISITOR_DAILY_LIMIT) return "VISITOR_LIMIT";
   const credits = await clothsy().account.credits();
   if (credits - count < CREDIT_RESERVE) return "CREDIT_RESERVE";
   await write({ day: q.day, used: q.used + count });
+  const payload = Buffer.from(JSON.stringify({ n: count, exp: Date.now() + 15 * 60 * 1000 })).toString("base64url");
+  return { ticket: `${payload}.${sign(payload)}`, count };
+}
+
+/** Check a ticket from `reserve` and that the account still has credits above the floor. */
+export async function checkTicket(ticket: string | undefined): Promise<null | "NO_TICKET" | "CREDIT_RESERVE"> {
+  const [payload, mac] = (ticket ?? "").split(".");
+  if (!payload || !mac) return "NO_TICKET";
+  const expected = Buffer.from(sign(payload));
+  const given = Buffer.from(mac);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return "NO_TICKET";
+  const { exp } = JSON.parse(Buffer.from(payload, "base64url").toString()) as { n: number; exp: number };
+  if (Date.now() > exp) return "NO_TICKET";
+  const credits = await clothsy().account.credits();
+  if (credits <= CREDIT_RESERVE) return "CREDIT_RESERVE";
   return null;
 }

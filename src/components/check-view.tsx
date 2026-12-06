@@ -156,7 +156,7 @@ export function OutfitResults({
                   )}
                 </div>
               )}
-              <span className="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white">AI-generated preview</span>
+              <span className="pointer-events-none absolute right-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-[11px] text-white">AI-generated preview</span>
             </div>
             <figcaption className="p-3 text-sm">
               <p className="font-medium">Look {i + 1}</p>

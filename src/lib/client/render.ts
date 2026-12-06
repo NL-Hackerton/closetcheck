@@ -16,6 +16,8 @@ export type RenderInputs = {
   garmentImageIds: Record<string, string>;
   /** One key per click; retries of the same click reuse it so nothing is charged twice. */
   runKey: string;
+  /** Reservation ticket from POST /api/quota covering this plan. */
+  ticket: string;
 };
 
 const POLL_MS = 2500;
@@ -61,6 +63,7 @@ export async function runPlan(
       garmentImageId: inputs.garmentImageIds[step.garment.id],
       title: step.garment.name,
       requestKey: stepRequestKey(inputs.runKey, step) + keySuffix,
+      ticket: inputs.ticket,
     });
     return waitForResult(created.id);
   };
