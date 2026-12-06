@@ -39,41 +39,50 @@ function sample(bitmap: ImageBitmap, size = 96): ImageData {
 }
 
 /**
- * Dominant garment colour: centre-weighted average of pixels that differ from
- * the photo's border colour (the background), bucketed to find the main hue.
+ * Dominant garment colour. Colours that cover the photo's border (wall, door,
+ * floor, rack) are treated as background; the rest is centre-weighted and
+ * bucketed so the garment's main colour wins over buttons or prints.
  */
 export function dominantColor(bitmap: ImageBitmap): Rgb {
   const size = 96;
   const { data } = sample(bitmap, size);
-  const px = (x: number, y: number) => {
-    const i = (y * size + x) * 4;
-    return [data[i], data[i + 1], data[i + 2]] as const;
-  };
-  let br = 0, bg = 0, bb = 0, n = 0;
+  const at = (x: number, y: number) => (y * size + x) * 4;
+  const coarse = (i: number) => `${data[i] >> 4}-${data[i + 1] >> 4}-${data[i + 2] >> 4}`;
+
+  const borderCounts: Record<string, number> = {};
+  let borderTotal = 0;
   for (let i = 0; i < size; i++) {
-    for (const [x, y] of [[i, 0], [i, size - 1], [0, i], [size - 1, i]] as const) {
-      const [r, g, b] = px(x, y);
-      br += r; bg += g; bb += b; n++;
+    for (const [x, y] of [[i, 0], [i, 1], [i, size - 1], [i, size - 2], [0, i], [1, i], [size - 1, i], [size - 2, i]] as const) {
+      const k = coarse(at(x, y));
+      borderCounts[k] = (borderCounts[k] ?? 0) + 1;
+      borderTotal++;
     }
   }
-  const border = [br / n, bg / n, bb / n];
+
   const buckets: Record<string, { r: number; g: number; b: number; w: number }> = {};
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const [r, g, b] = px(x, y);
-      const fromBg = Math.hypot(r - border[0], g - border[1], b - border[2]);
-      if (fromBg < 40) continue;
       const cx = (x - size / 2) / (size / 2);
       const cy = (y - size / 2) / (size / 2);
-      const w = 1.5 - Math.min(1, Math.hypot(cx, cy));
-      const key = `${r >> 5}-${g >> 5}-${b >> 5}`;
+      const d = Math.hypot(cx * 1.2, cy);
+      if (d > 0.9) continue;
+      const i = at(x, y);
+      if ((borderCounts[coarse(i)] ?? 0) / borderTotal > 0.02) continue;
+      const w = 1 - d;
+      const key = `${data[i] >> 5}-${data[i + 1] >> 5}-${data[i + 2] >> 5}`;
       const bucket = (buckets[key] ??= { r: 0, g: 0, b: 0, w: 0 });
-      bucket.r += r * w; bucket.g += g * w; bucket.b += b * w; bucket.w += w;
+      bucket.r += data[i] * w;
+      bucket.g += data[i + 1] * w;
+      bucket.b += data[i + 2] * w;
+      bucket.w += w;
     }
   }
   let best: { r: number; g: number; b: number; w: number } | null = null;
   for (const bucket of Object.values(buckets)) if (!best || bucket.w > best.w) best = bucket;
-  if (!best || best.w === 0) return { r: border[0], g: border[1], b: border[2] };
+  if (!best || best.w === 0) {
+    const i = at(size / 2, size / 2);
+    return { r: data[i], g: data[i + 1], b: data[i + 2] };
+  }
   return { r: best.r / best.w, g: best.g / best.w, b: best.b / best.w };
 }
 

@@ -11,9 +11,14 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
     "clothsy-ai": "^0.1.1",
+    "idb-keyval": "^6.3.0",
+    "ipaddr.js": "^2.5.0",
+    "lucide-react": "^1.88.0",
     "next": "16.5.0",
     "react": "19.3.1",
+    "react-compare-slider": "^4.0.0",
     "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -24,6 +29,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.2"
   },

@@ -1,7 +1,5 @@
 import { clothsy, isClothsyResultUrl, toFailure } from "@/lib/server/clothsy";
 
-export const runtime = "nodejs";
-
 const MAX_BYTES = 4 * 1024 * 1024;
 
 /**

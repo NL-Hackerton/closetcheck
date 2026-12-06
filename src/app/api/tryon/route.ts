@@ -1,8 +1,6 @@
 import { clothsy, toFailure } from "@/lib/server/clothsy";
 import { takeLiveTryOn } from "@/lib/server/quota";
 
-export const runtime = "nodejs";
-
 type Body = {
   personImageId?: string;
   garmentImageId?: string;

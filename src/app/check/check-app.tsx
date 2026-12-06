@@ -1,0 +1,430 @@
+"use client";
+
+import { Camera, Link2, Loader2, Plus, Sparkles, Trash2, Upload } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { GarmentTile, OutfitResults, RenderTimeline, VerdictCard } from "@/components/check-view";
+import { ApiError, getQuota } from "@/lib/client/api";
+import { dominantColor, photoIssues, prepareImage } from "@/lib/client/image";
+import { runPlan, type StepStatus } from "@/lib/client/render";
+import { type ClosetItem, ensureUploaded, loadCloset, loadPerson, saveCloset, savePerson, type StoredPhoto } from "@/lib/client/store";
+import { PERSONAS } from "@/lib/demo";
+import { planRenders } from "@/lib/engine/planner";
+import type { Candidate, Category, Formality, Garment, PhotoIssue } from "@/lib/engine/types";
+import { decide } from "@/lib/engine/verdict";
+
+const CATEGORIES: Array<{ value: Category | "other"; label: string }> = [
+  { value: "top", label: "Top" },
+  { value: "bottom", label: "Bottom" },
+  { value: "dress", label: "Dress" },
+  { value: "outerwear", label: "Outer layer" },
+  { value: "other", label: "Shoes / bag / other" },
+];
+const FORMALITY: Array<{ value: Formality; label: string }> = [
+  { value: 1, label: "Casual" },
+  { value: 2, label: "Smart casual" },
+  { value: 3, label: "Dressy" },
+];
+const ISSUE_TEXT: Record<PhotoIssue, string> = {
+  low_resolution: "low resolution",
+  too_dark: "too dark",
+  too_bright: "overexposed",
+  blurry: "blurry",
+  not_portrait: "not a full-length portrait",
+};
+
+type Draft = { photo: StoredPhoto; preview: string; color: Garment["color"] };
+type CandidateDraft = Draft & { name: string; category: Category | "other"; formality: Formality; price: string };
+
+async function analyse(file: Blob, kind: "person" | "garment"): Promise<Draft> {
+  const { blob, bitmap } = await prepareImage(file);
+  const issues = photoIssues(bitmap, kind);
+  const color = dominantColor(bitmap);
+  bitmap.close();
+  return { photo: { blob, issues }, preview: URL.createObjectURL(blob), color };
+}
+
+function useObjectUrl(blob: Blob | undefined): string | undefined {
+  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : undefined), [blob]);
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  return url;
+}
+
+export function CheckApp() {
+  const [person, setPerson] = useState<StoredPhoto>();
+  const [closet, setCloset] = useState<ClosetItem[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [candidate, setCandidate] = useState<CandidateDraft>();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [statuses, setStatuses] = useState<Record<string, StepStatus>>({});
+  const [quota, setQuota] = useState<{ remainingForVisitor: number; liveAvailable: boolean } | null>(null);
+  const personUrl = useObjectUrl(person?.blob);
+
+  useEffect(() => {
+    (async () => {
+      const [p, c] = await Promise.all([loadPerson(), loadCloset()]);
+      setPerson(p);
+      setCloset(c);
+      if (p) setConsent(true);
+      setLoaded(true);
+    })();
+    getQuota().then(setQuota, () => setQuota(null));
+  }, []);
+
+  const closetUrls = useMemo(() => closet.map((c) => URL.createObjectURL(c.photo.blob)), [closet]);
+  useEffect(() => () => closetUrls.forEach((u) => URL.revokeObjectURL(u)), [closetUrls]);
+
+  const guard = async (label: string, fn: () => Promise<void>) => {
+    setBusy(label);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const onPersonFile = (file: File) =>
+    guard("Checking your photo…", async () => {
+      const d = await analyse(file, "person");
+      URL.revokeObjectURL(d.preview);
+      await savePerson(d.photo);
+      setPerson(d.photo);
+    });
+
+  const useSampleCloset = (personaId: string) =>
+    guard("Loading sample closet…", async () => {
+      const persona = PERSONAS.find((p) => p.id === personaId)!;
+      const items: ClosetItem[] = [];
+      for (const g of persona.closet) {
+        const blob = await (await fetch(g.image)).blob();
+        items.push({ garment: { id: g.id, name: g.name, category: g.category, formality: g.formality, color: g.color }, photo: { blob, issues: [] } });
+      }
+      await saveCloset(items);
+      setCloset(items);
+    });
+
+  const addClosetItem = (file: File, name: string, category: Category, formality: Formality) =>
+    guard("Reading the garment…", async () => {
+      const d = await analyse(file, "garment");
+      URL.revokeObjectURL(d.preview);
+      const item: ClosetItem = {
+        garment: { id: `own-${crypto.randomUUID().slice(0, 8)}`, name: name || "My piece", category, formality, color: d.color },
+        photo: d.photo,
+      };
+      const next = [...closet, item];
+      await saveCloset(next);
+      setCloset(next);
+    });
+
+  const removeClosetItem = async (id: string) => {
+    const next = closet.filter((c) => c.garment.id !== id);
+    await saveCloset(next);
+    setCloset(next);
+  };
+
+  const setCandidateFile = (file: Blob, defaults: Partial<CandidateDraft> = {}) =>
+    guard("Reading the listing photo…", async () => {
+      const d = await analyse(file, "garment");
+      setCandidate({ ...d, name: "Listing item", category: "top", formality: 1, price: "", ...defaults });
+      setStatuses({});
+    });
+
+  const loadListing = (link: string) =>
+    guard("Reading the listing…", async () => {
+      const res = await fetch(`/api/listing?url=${encodeURIComponent(link)}`);
+      const info = (await res.json()) as { title?: string; price?: number | null; imageUrl?: string; error?: string };
+      if (!res.ok || !info.imageUrl) throw new Error(info.error ?? "We couldn't read that listing.");
+      const img = await fetch(`/api/listing?image=${encodeURIComponent(info.imageUrl)}`);
+      if (!img.ok) throw new Error("That listing image couldn't be loaded. Upload a screenshot or photo instead.");
+      const d = await analyse(await img.blob(), "garment");
+      setCandidate({ ...d, name: (info.title ?? "Listing item").slice(0, 80), category: "top", formality: 1, price: info.price ? String(info.price) : "" });
+      setStatuses({});
+    });
+
+  const initialDone = useRef(false);
+  useEffect(() => {
+    // Arriving from the resale widget: /check?listing=<demo listing id>
+    const initialListing = new URLSearchParams(window.location.search).get("listing");
+    if (!initialListing || initialDone.current) return;
+    initialDone.current = true;
+    const demo = PERSONAS.flatMap((p) => p.listings).find((l) => l.id === initialListing);
+    if (demo) {
+      fetch(demo.image)
+        .then((r) => r.blob())
+        .then((b) => setCandidateFile(b, { name: demo.name, category: demo.category, formality: demo.formality, price: String(demo.price ?? "") }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const candidateGarment: Candidate | null = useMemo(() => {
+    if (!candidate) return null;
+    const price = Number.parseFloat(candidate.price);
+    return {
+      id: "candidate",
+      name: candidate.name,
+      category: candidate.category === "other" ? "top" : candidate.category,
+      formality: candidate.formality,
+      color: candidate.color,
+      price: Number.isFinite(price) ? price : null,
+      photoIssues: candidate.photo.issues,
+      unsupportedKind: candidate.category === "other",
+    };
+  }, [candidate]);
+
+  const verdict = useMemo(
+    () => (candidateGarment ? decide(candidateGarment, closet.map((c) => c.garment)) : null),
+    [candidateGarment, closet],
+  );
+  const plan = useMemo(() => planRenders(verdict && verdict.kind !== "hold" ? verdict.newOutfits : []), [verdict]);
+
+  const render = () =>
+    guard("Starting try-ons…", async () => {
+      if (!person || !candidate || !candidateGarment) return;
+      if (!consent) throw new Error("Please confirm the consent box first.");
+      const up = await ensureUploaded(person, "upload shopper photo");
+      if (up !== person) {
+        await savePerson(up);
+        setPerson(up);
+      }
+      const garmentImageIds: Record<string, string> = {};
+      const nextCloset = [...closet];
+      for (const step of plan.steps) {
+        const id = step.garment.id;
+        if (garmentImageIds[id]) continue;
+        if (id === "candidate") {
+          const c = await ensureUploaded(candidate.photo, "upload listing photo");
+          setCandidate({ ...candidate, photo: c });
+          garmentImageIds[id] = c.imageId!;
+        } else {
+          const idx = nextCloset.findIndex((c) => c.garment.id === id);
+          const photo = await ensureUploaded(nextCloset[idx].photo, `upload ${nextCloset[idx].garment.name}`);
+          nextCloset[idx] = { ...nextCloset[idx], photo };
+          garmentImageIds[id] = photo.imageId!;
+        }
+      }
+      await saveCloset(nextCloset);
+      setCloset(nextCloset);
+      setBusy(null);
+      await runPlan(plan, { personImageId: up.imageId!, garmentImageIds, runKey: crypto.randomUUID().replace(/-/g, "") }, (key, s) =>
+        setStatuses((prev) => ({ ...prev, [key]: s })),
+      );
+      getQuota().then(setQuota, () => undefined);
+    }).catch((e) => setError(e instanceof ApiError ? e.message : String(e)));
+
+  if (!loaded) return <p className="p-8 text-muted">Loading your closet…</p>;
+
+  const rendering = Object.values(statuses).some((s) => s.state === "running" || s.state === "waiting");
+  const liveBlocked = quota !== null && (!quota.liveAvailable || quota.remainingForVisitor < plan.credits);
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="space-y-6">
+        {/* Step 1 */}
+        <section className="rounded-card border border-line bg-card p-5">
+          <h2 className="font-semibold">1. Your photo</h2>
+          <p className="mt-1 text-sm text-muted">A clear, full-length photo of just you, facing the camera. It stays in this browser.</p>
+          <div className="mt-3 flex items-start gap-4">
+            {personUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={personUrl} alt="Your photo" className="h-40 w-28 rounded-xl object-cover object-top" />
+            ) : (
+              <div className="flex h-40 w-28 items-center justify-center rounded-xl bg-paper text-muted">
+                <Camera aria-hidden />
+              </div>
+            )}
+            <div className="space-y-2 text-sm">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-ink px-4 py-2 font-medium">
+                <Upload size={16} aria-hidden /> {person ? "Replace photo" : "Add photo"}
+                <input type="file" accept="image/jpeg,image/png,image/heic,image/webp" className="sr-only" onChange={(e) => e.target.files?.[0] && onPersonFile(e.target.files[0])} />
+              </label>
+              {person && person.issues.length > 0 && (
+                <p className="text-think">Heads-up: this photo looks {person.issues.map((i) => ISSUE_TEXT[i]).join(", ")}. Results may be weaker.</p>
+              )}
+              <label className="flex items-start gap-2">
+                <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1" />
+                <span>I&apos;m an adult, this is my own photo (or I have the adult&apos;s permission), and I agree to it being processed by Clothsy AI for this try-on. Clothsy keeps API images for up to 90 days.</span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        {/* Step 2 */}
+        <section className="rounded-card border border-line bg-card p-5">
+          <h2 className="font-semibold">2. Clothes you own</h2>
+          <p className="mt-1 text-sm text-muted">Add 3–8 pieces (one garment per photo). We read the colour; you pick the type.</p>
+          {closet.length === 0 && (
+            <div className="mt-3 flex flex-wrap gap-2 text-sm">
+              <span className="text-muted">No time? Start from a sample closet:</span>
+              {PERSONAS.map((p) => (
+                <button key={p.id} type="button" onClick={() => useSampleCloset(p.id)} className="rounded-full bg-paper px-3 py-1 font-medium">
+                  {p.name}&apos;s closet
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {closet.map((c, i) => (
+              <div key={c.garment.id} className="relative">
+                <GarmentTile garment={c.garment} image={closetUrls[i]} tag={c.garment.category === "outerwear" ? "outer" : c.garment.category} />
+                <button
+                  type="button"
+                  onClick={() => removeClosetItem(c.garment.id)}
+                  className="absolute right-1 top-1 rounded-full bg-white/90 p-1"
+                  aria-label={`Remove ${c.garment.name}`}
+                >
+                  <Trash2 size={14} aria-hidden />
+                </button>
+              </div>
+            ))}
+          </div>
+          <AddGarmentForm onAdd={addClosetItem} />
+        </section>
+
+        {/* Step 3 */}
+        <section className="rounded-card border border-line bg-card p-5">
+          <h2 className="font-semibold">3. The item you&apos;re eyeing</h2>
+          <ListingInput onLink={loadListing} onFile={(f) => setCandidateFile(f)} />
+          {candidate && (
+            <div className="mt-4 grid grid-cols-[96px_1fr] gap-3 text-sm">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={candidate.preview} alt="Listing photo" className="h-24 w-24 rounded-xl bg-white object-contain" />
+              <div className="grid grid-cols-2 gap-2">
+                <label className="col-span-2">
+                  <span className="text-xs text-muted">Name</span>
+                  <input value={candidate.name} onChange={(e) => setCandidate({ ...candidate, name: e.target.value })} className="w-full rounded-lg border border-line px-2 py-1" />
+                </label>
+                <label>
+                  <span className="text-xs text-muted">Type</span>
+                  <select value={candidate.category} onChange={(e) => setCandidate({ ...candidate, category: e.target.value as CandidateDraft["category"] })} className="w-full rounded-lg border border-line px-2 py-1">
+                    {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span className="text-xs text-muted">Style</span>
+                  <select value={candidate.formality} onChange={(e) => setCandidate({ ...candidate, formality: Number(e.target.value) as Formality })} className="w-full rounded-lg border border-line px-2 py-1">
+                    {FORMALITY.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span className="text-xs text-muted">Price ($)</span>
+                  <input inputMode="decimal" value={candidate.price} onChange={(e) => setCandidate({ ...candidate, price: e.target.value })} className="w-full rounded-lg border border-line px-2 py-1" />
+                </label>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="space-y-4" aria-live="polite">
+        {busy && (
+          <p className="flex items-center gap-2 rounded-card bg-card p-4 text-sm">
+            <Loader2 size={16} className="animate-spin" aria-hidden /> {busy}
+          </p>
+        )}
+        {error && <p role="alert" className="rounded-card border border-skip/40 bg-white p-4 text-sm text-skip">{error}</p>}
+        {!verdict ? (
+          <div className="rounded-card border border-dashed border-line p-8 text-center text-muted">
+            <Sparkles className="mx-auto mb-2" aria-hidden />
+            Add your photo, a few pieces you own and the listing — the verdict appears instantly, before any try-on.
+          </div>
+        ) : (
+          <>
+            <VerdictCard verdict={verdict} price={candidateGarment?.price ?? null} />
+            {plan.steps.length > 0 && (
+              <div className="rounded-card border border-line bg-card p-5">
+                <button
+                  type="button"
+                  disabled={!person || !consent || rendering || !!busy || liveBlocked}
+                  onClick={render}
+                  className="w-full rounded-full bg-ink px-5 py-3 font-semibold text-white disabled:opacity-40"
+                >
+                  {rendering ? "Rendering your looks…" : `See ${plan.outfits.length} look${plan.outfits.length === 1 ? "" : "s"} on me (${plan.credits} try-on${plan.credits === 1 ? "" : "s"})`}
+                </button>
+                <p className="mt-2 text-center text-xs text-muted">
+                  {!person
+                    ? "Add your photo first."
+                    : !consent
+                      ? "Tick the consent box first."
+                      : quota && !quota.liveAvailable
+                        ? "Live try-ons are paused to keep credits for judging — the demo on the home page is pre-rendered."
+                        : quota
+                          ? `${quota.remainingForVisitor} live try-ons left today on this device.`
+                          : ""}
+                </p>
+              </div>
+            )}
+            {personUrl && Object.keys(statuses).length > 0 && (
+              <>
+                <OutfitResults plan={plan} statuses={statuses} personPhoto={personUrl} />
+                <RenderTimeline plan={plan} statuses={statuses} />
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function AddGarmentForm({ onAdd }: { onAdd: (file: File, name: string, category: Category, formality: Formality) => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [name, setName] = useState("");
+  const [category, setCategory] = useState<Category>("top");
+  const [formality, setFormality] = useState<Formality>(1);
+  return (
+    <form
+      className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-[1fr_1fr_1fr_auto]"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!file) return;
+        onAdd(file, name, category, formality);
+        setFile(null);
+        setName("");
+      }}
+    >
+      <label className="col-span-2 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2 sm:col-span-4">
+        <Upload size={16} aria-hidden /> {file ? file.name : "Garment photo"}
+        <input type="file" accept="image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+      </label>
+      <input placeholder="Name (e.g. Black jeans)" value={name} onChange={(e) => setName(e.target.value)} className="rounded-lg border border-line px-2 py-1.5" aria-label="Garment name" />
+      <select value={category} onChange={(e) => setCategory(e.target.value as Category)} className="rounded-lg border border-line px-2 py-1.5" aria-label="Type">
+        {CATEGORIES.filter((c) => c.value !== "other").map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+      </select>
+      <select value={formality} onChange={(e) => setFormality(Number(e.target.value) as Formality)} className="rounded-lg border border-line px-2 py-1.5" aria-label="Style">
+        {FORMALITY.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+      </select>
+      <button type="submit" disabled={!file} className="inline-flex items-center justify-center gap-1 rounded-full bg-ink px-4 py-1.5 font-medium text-white disabled:opacity-40">
+        <Plus size={16} aria-hidden /> Add
+      </button>
+    </form>
+  );
+}
+
+function ListingInput({ onLink, onFile }: { onLink: (url: string) => void; onFile: (f: File) => void }) {
+  const [link, setLink] = useState("");
+  return (
+    <div className="mt-3 space-y-2 text-sm">
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (link.trim()) onLink(link.trim());
+        }}
+      >
+        <label className="flex flex-1 items-center gap-2 rounded-lg border border-line px-3">
+          <Link2 size={16} aria-hidden className="text-muted" />
+          <input type="url" placeholder="Paste a listing link" value={link} onChange={(e) => setLink(e.target.value)} className="w-full py-2 outline-none" aria-label="Listing link" />
+        </label>
+        <button type="submit" className="rounded-full bg-ink px-4 font-medium text-white">Read</button>
+      </form>
+      <label className="inline-flex cursor-pointer items-center gap-2 text-muted underline">
+        or upload a screenshot / photo
+        <input type="file" accept="image/*" className="sr-only" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+      </label>
+    </div>
+  );
+}

@@ -6,7 +6,8 @@ import { ApiError, chainResult, getTryOn, startTryOn } from "./api";
 export type StepStatus =
   | { state: "waiting" }
   | { state: "running"; startedAt: number }
-  | { state: "done"; resultUrl: string; ms: number }
+  /** `split`: the chained photo was refused, so this layer was rendered on the original photo instead. */
+  | { state: "done"; resultUrl: string; ms: number; split: boolean }
   | { state: "failed"; message: string; code: string };
 
 export type RenderInputs = {
@@ -54,22 +55,38 @@ export async function runPlan(
 
   for (const step of plan.steps) onStatus(step.key, { state: "waiting" });
 
+  const tryOn = async (personImageId: string, step: RenderStep, keySuffix: string): Promise<string> => {
+    const created = await startTryOn({
+      personImageId,
+      garmentImageId: inputs.garmentImageIds[step.garment.id],
+      title: step.garment.name,
+      requestKey: stepRequestKey(inputs.runKey, step) + keySuffix,
+    });
+    return waitForResult(created.id);
+  };
+
   const run = async (step: RenderStep): Promise<string> => {
-    const personImageId =
-      step.parentKey === null ? inputs.personImageId : (await chainResult(await promises[step.parentKey])).id;
-    const garmentImageId = inputs.garmentImageIds[step.garment.id];
     const startedAt = Date.now();
     onStatus(step.key, { state: "running", startedAt });
     try {
-      const created = await startTryOn({
-        personImageId,
-        garmentImageId,
-        title: step.garment.name,
-        requestKey: stepRequestKey(inputs.runKey, step),
-      });
-      const resultUrl = await waitForResult(created.id);
+      let resultUrl: string;
+      let split = false;
+      if (step.parentKey === null) {
+        resultUrl = await tryOn(inputs.personImageId, step, "");
+      } else {
+        try {
+          const chained = await chainResult(await promises[step.parentKey]);
+          resultUrl = await tryOn(chained.id, step, "");
+        } catch (err) {
+          // The engine sometimes refuses an AI-generated look as the next person photo.
+          // Fall back to this layer on the shopper's own photo, and say so in the UI.
+          if (!(err instanceof ApiError) || (err.code !== "IMAGE_REJECTED" && err.code !== "PERSON_PHOTO_REJECTED")) throw err;
+          resultUrl = await tryOn(inputs.personImageId, step, "_solo");
+          split = true;
+        }
+      }
       results[step.key] = resultUrl;
-      onStatus(step.key, { state: "done", resultUrl, ms: Date.now() - startedAt });
+      onStatus(step.key, { state: "done", resultUrl, ms: Date.now() - startedAt, split });
       return resultUrl;
     } catch (err) {
       const e = err instanceof ApiError ? err : new ApiError("Something went wrong. Please try again.", "INTERNAL_ERROR", 500);
@@ -79,9 +96,14 @@ export async function runPlan(
   };
 
   for (const step of plan.steps) {
-    const parent = step.parentKey === null ? Promise.resolve() : promises[step.parentKey];
-    promises[step.key] = parent.then(() => run(step));
-    // Children of a failed step are marked failed by their own rejection; keep siblings going.
+    const parent = step.parentKey === null ? Promise.resolve("") : promises[step.parentKey];
+    promises[step.key] = parent.then(
+      () => run(step),
+      (err: unknown) => {
+        onStatus(step.key, { state: "failed", message: "Skipped because the previous layer didn't render.", code: "PARENT_FAILED" });
+        throw err;
+      },
+    );
     promises[step.key].catch(() => undefined);
   }
   await Promise.allSettled(Object.values(promises));

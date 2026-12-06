@@ -1,10 +1,8 @@
 import { clothsy, toFailure } from "@/lib/server/clothsy";
 
-export const runtime = "nodejs";
-
 const ID_RE = /^[0-9a-f-]{36}$/;
 
-export async function GET(_request: Request, ctx: RouteContext<"/api/tryon/[id]">) {
+export async function GET(_request: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
   if (!ID_RE.test(id)) {
     return Response.json({ error: "Unknown try-on.", code: "INVALID_REQUEST" }, { status: 400 });
