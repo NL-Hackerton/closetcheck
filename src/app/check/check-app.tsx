@@ -115,6 +115,14 @@ export function CheckApp() {
       setPerson(d.photo);
     });
 
+  /** Demo shoppers are AI-generated fictional adults, so judges can try the live flow without their own photo. */
+  const loadDemoPhoto = (url: string) =>
+    guard("Loading demo photo…", async () => {
+      const d = await analyse(await (await fetch(url)).blob(), "person");
+      await savePerson(d.photo);
+      setPerson(d.photo);
+    });
+
   const loadSampleCloset = (personaId: string) =>
     guard("Loading sample closet…", async () => {
       const persona = PERSONAS.find((p) => p.id === personaId)!;
@@ -265,6 +273,16 @@ export function CheckApp() {
               {person && person.issues.length > 0 && (
                 <p className="text-think">Heads-up: this photo looks {person.issues.map((i) => ISSUE_TEXT[i]).join(", ")}. Results may be weaker.</p>
               )}
+              {!person && (
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="text-muted">Or use a demo photo:</span>
+                  {PERSONAS.map((p) => (
+                    <button key={p.id} type="button" onClick={() => loadDemoPhoto(p.photo)} className="rounded-full bg-paper px-3 py-1 font-medium">
+                      {p.name}
+                    </button>
+                  ))}
+                </p>
+              )}
               <label className="flex items-start gap-2">
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-1" />
                 <span>I&apos;m an adult, this is my own photo (or I have the adult&apos;s permission), and I agree to it being processed by Clothsy AI for this try-on. Clothsy keeps API images for up to 90 days.</span>
@@ -380,7 +398,7 @@ export function CheckApp() {
             )}
             {personUrl && Object.keys(statuses).length > 0 && (
               <>
-                <OutfitResults plan={plan} statuses={statuses} personPhoto={personUrl} />
+                <OutfitResults plan={plan} statuses={statuses} personPhoto={personUrl} totalOutfits={verdict.newOutfits.length} />
                 <RenderTimeline plan={plan} statuses={statuses} />
               </>
             )}

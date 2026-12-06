@@ -121,12 +121,18 @@ export function OutfitResults({
   plan,
   statuses,
   personPhoto,
+  totalOutfits,
 }: {
   plan: RenderPlan;
   statuses: Record<string, StepStatus>;
   personPhoto: string;
+  totalOutfits: number;
 }) {
   return (
+    <div>
+    <p className="mb-2 text-sm text-muted">
+      Showing {plan.outfits.length} of {totalOutfits} new outfit{totalOutfits === 1 ? "" : "s"} on you — the ones that share the most layers, to stay within 4 try-ons per check.
+    </p>
     <div className="grid gap-4 sm:grid-cols-2">
       {plan.outfits.map((outfit, i) => {
         const leaf = plan.outfitLeafKeys[i];
@@ -168,6 +174,7 @@ export function OutfitResults({
           </figure>
         );
       })}
+    </div>
     </div>
   );
 }

@@ -15,10 +15,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: "#fbf8f3" };
 
 const NAV = [
-  { href: "/", label: "Demo" },
-  { href: "/check", label: "My closet" },
-  { href: "/widget", label: "For resale sites" },
-  { href: "/how-it-works", label: "How it works" },
+  { href: "/", label: "Demo", short: "Demo" },
+  { href: "/check", label: "My closet", short: "Closet" },
+  { href: "/widget", label: "For resale sites", short: "Resale" },
+  { href: "/how-it-works", label: "How it works", short: "How" },
 ];
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -30,11 +30,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <Link href="/" className="font-serif text-xl tracking-tight">
               Closet<span className="text-accent">Check</span>
             </Link>
-            <ul className="ml-auto flex gap-1 overflow-x-auto text-sm">
+            <ul className="ml-auto flex gap-0.5 text-sm">
               {NAV.map((n) => (
                 <li key={n.href}>
-                  <Link href={n.href} className="whitespace-nowrap rounded-full px-3 py-1.5 text-muted hover:bg-white hover:text-ink">
-                    {n.label}
+                  <Link href={n.href} className="whitespace-nowrap rounded-full px-2 py-1.5 text-muted hover:bg-white hover:text-ink sm:px-3">
+                    <span className="sm:hidden">{n.short}</span>
+                    <span className="hidden sm:inline">{n.label}</span>
                   </Link>
                 </li>
               ))}

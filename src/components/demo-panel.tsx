@@ -85,7 +85,7 @@ export function DemoPanel() {
         <VerdictCard verdict={verdict} price={listing.price} />
         {plan.steps.length > 0 ? (
           <>
-            <OutfitResults plan={plan} statuses={statuses} personPhoto={persona.photo} />
+            <OutfitResults plan={plan} statuses={statuses} personPhoto={persona.photo} totalOutfits={verdict.newOutfits.length} />
             <RenderTimeline plan={plan} statuses={statuses} />
           </>
         ) : (
