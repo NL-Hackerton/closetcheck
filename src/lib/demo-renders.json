@@ -10,5 +10,29 @@
   "mia:black-wide-trousers>white-shirt>resale-camel-coat": {
     "url": "/demo/renders/mia-49c5128dd2.jpg",
     "split": true
+  },
+  "mia:straight-jeans": {
+    "url": "/demo/renders/mia-799dca8329.jpg",
+    "split": false
+  },
+  "mia:straight-jeans>resale-striped-top": {
+    "url": "/demo/renders/mia-55398844ee.jpg",
+    "split": true
+  },
+  "mia:black-wide-trousers>resale-striped-top": {
+    "url": "/demo/renders/mia-f53670cb31.jpg",
+    "split": true
+  },
+  "dev:straight-jeans": {
+    "url": "/demo/renders/dev-799dca8329.jpg",
+    "split": false
+  },
+  "dev:straight-jeans>resale-plaid-shirt": {
+    "url": "/demo/renders/dev-e609f3a125.jpg",
+    "split": false
+  },
+  "dev:navy-chinos": {
+    "url": "/demo/renders/dev-5fb448a3bc.jpg",
+    "split": false
   }
 }
