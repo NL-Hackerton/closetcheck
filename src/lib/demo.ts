@@ -42,24 +42,6 @@ const listing = (
 
 export const PERSONAS: Persona[] = [
   {
-    id: "mia",
-    name: "Mia",
-    blurb: "Capsule-ish closet, buys most things secondhand",
-    photo: "/demo/people/model-a.jpg",
-    closet: [
-      garment("straight-jeans", "Mid-blue straight jeans", "bottom", 1, [76, 106, 145]),
-      garment("black-wide-trousers", "Black wide-leg trousers", "bottom", 2, [28, 28, 28]),
-      garment("black-midi-skirt", "Black pleated midi skirt", "bottom", 2, [25, 25, 25]),
-      garment("cream-knit", "Cream chunky knit", "top", 1, [236, 228, 213]),
-      garment("white-shirt", "White button-up shirt", "top", 2, [237, 238, 242]),
-    ],
-    listings: [
-      listing(garment("resale-camel-coat", "Camel wool long coat", "outerwear", 2, [138, 107, 82]), 45, "vintage_aisle", "Good, light pilling"),
-      listing(garment("resale-striped-top", "Navy striped long-sleeve top", "top", 1, [73, 87, 106]), 12, "closetclearout", "Like new"),
-      listing(garment("resale-blue-jeans", "Mid-blue straight jeans", "bottom", 1, [69, 89, 115]), 25, "denimdrawer", "Good"),
-    ],
-  },
-  {
     id: "dev",
     name: "Dev",
     blurb: "Works from home, wants fewer but better pieces",
@@ -72,6 +54,24 @@ export const PERSONAS: Persona[] = [
     ],
     listings: [
       listing(garment("resale-plaid-shirt", "Red flannel plaid shirt", "top", 1, [79, 27, 41]), 18, "thriftbysam", "Very good"),
+    ],
+  },
+  {
+    id: "mia",
+    name: "Mia",
+    blurb: "Capsule-ish closet, buys most things secondhand",
+    photo: "/demo/people/model-a.jpg",
+    closet: [
+      garment("straight-jeans", "Mid-blue straight jeans", "bottom", 1, [76, 106, 145]),
+      garment("black-wide-trousers", "Black wide-leg trousers", "bottom", 2, [28, 28, 28]),
+      garment("black-midi-skirt", "Black pleated midi skirt", "bottom", 2, [25, 25, 25]),
+      garment("cream-knit", "Cream chunky knit", "top", 1, [236, 228, 213]),
+      garment("white-shirt", "White button-up shirt", "top", 2, [237, 238, 242]),
+    ],
+    listings: [
+      listing(garment("resale-blue-jeans", "Mid-blue straight jeans", "bottom", 1, [69, 89, 115]), 25, "denimdrawer", "Good"),
+      listing(garment("resale-camel-coat", "Camel wool long coat", "outerwear", 2, [138, 107, 82]), 45, "vintage_aisle", "Good, light pilling"),
+      listing(garment("resale-striped-top", "Navy striped long-sleeve top", "top", 1, [73, 87, 106]), 12, "closetclearout", "Like new"),
     ],
   },
 ];

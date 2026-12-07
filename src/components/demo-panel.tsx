@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { DEMO_RENDERS, PERSONAS, demoRenderKey } from "@/lib/demo";
-import { planRenders } from "@/lib/engine/planner";
+import { buildPlan, planRenders } from "@/lib/engine/planner";
 import { decide } from "@/lib/engine/verdict";
 import type { StepStatus } from "@/lib/client/render";
 import { GarmentTile, OutfitResults, RenderTimeline, VerdictCard } from "./check-view";
@@ -15,7 +15,10 @@ export function DemoPanel() {
 
   const { verdict, plan, statuses } = useMemo(() => {
     const verdict = decide(listing, persona.closet);
-    const plan = planRenders(verdict.newOutfits);
+    const planned = planRenders(verdict.newOutfits);
+    // Only show looks whose every layer was pre-rendered; the live flow renders the rest.
+    const rendered = planned.outfits.filter((_, i) => DEMO_RENDERS[demoRenderKey(persona.id, planned.outfitLeafKeys[i])]);
+    const plan = rendered.length === planned.outfits.length ? planned : buildPlan(rendered);
     const statuses: Record<string, StepStatus> = {};
     for (const step of plan.steps) {
       const r = DEMO_RENDERS[demoRenderKey(persona.id, step.key)];
