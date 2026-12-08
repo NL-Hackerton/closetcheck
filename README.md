@@ -74,7 +74,7 @@ To regenerate the demo looks: `CLOTHSY_API_KEY=… pnpm tsx scripts/prerender-de
 
 ## Built during the hackathon
 
-This is a new project started on 6 December 2026 for HackTheFashion Global'26 (registration opened 1 December). During the Submission Period (from 8 December) it gained the credit-free outfit board, the Ask-a-friend share and multi-photo closet adding. The commit history shows the work.
+This is a new project started on 6 December 2026 for HackTheFashion Global'26 (registration opened 1 December). During the Submission Period (from 8 December) it gained the credit-free outfit board, the Ask-a-friend share, multi-photo closet adding and Recent checks. The commit history shows the work.
 
 ## Credits and licence
 
