@@ -38,7 +38,7 @@ ClosetCheck does not judge fit or size — it says so on every verdict.
 
 - garment colour is read in the browser (border-colour background removal + centre-weighted colour buckets), compared in CIE Lab;
 - *look-alike* = same type and ΔE < 15;
-- an outfit is *good* when colour harmony (neutral / tonal / complementary) and formality gap pass;
+- an outfit is *good* when colour harmony (neutral / tonal / complementary) and formality gap pass, and it doesn't put two prints together;
 - *new outfits* = good looks containing the item that no owned look-alike could already make;
 - cost per wear = price ÷ (new outfits × 4 wears) — an explicit assumption shown in the UI.
 
@@ -74,7 +74,7 @@ To regenerate the demo looks: `CLOTHSY_API_KEY=… pnpm tsx scripts/prerender-de
 
 ## Built during the hackathon
 
-This is a new project started on 6 December 2026 for HackTheFashion Global'26 (registration opened 1 December). During the Submission Period (from 8 December) it gained the credit-free outfit board, the Ask-a-friend share, multi-photo closet adding and Recent checks. The commit history shows the work.
+This is a new project started on 6 December 2026 for HackTheFashion Global'26 (registration opened 1 December). During the Submission Period (from 8 December) it gained the credit-free outfit board, the Ask-a-friend share, multi-photo closet adding, Recent checks and print-aware outfit rules. The commit history shows the work.
 
 ## Credits and licence
 
