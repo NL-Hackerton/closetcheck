@@ -33,3 +33,33 @@ export async function ensureUploaded(photo: StoredPhoto, note: string): Promise<
   const up = await uploadImage(photo.blob, note);
   return { ...photo, imageId: up.id, expiresAt: up.expiresAt };
 }
+
+/** A past check, kept so shoppers can compare finds before deciding (browser only). */
+export type HistoryEntry = {
+  uid: string;
+  at: number;
+  name: string;
+  price: number | null;
+  kind: "buy" | "think_twice" | "skip" | "hold";
+  newOutfits: number;
+  duplicates: number;
+  thumb: Blob;
+};
+
+const HISTORY = "cc:history";
+const HISTORY_MAX = 12;
+
+export async function loadHistory(): Promise<HistoryEntry[]> {
+  return (await get<HistoryEntry[]>(HISTORY)) ?? [];
+}
+
+/** Insert or replace the entry for one listing (same uid), newest first. */
+export async function recordHistory(entry: HistoryEntry): Promise<HistoryEntry[]> {
+  const next = [entry, ...(await loadHistory()).filter((h) => h.uid !== entry.uid)].slice(0, HISTORY_MAX);
+  await set(HISTORY, next);
+  return next;
+}
+
+export async function clearHistory(): Promise<void> {
+  await del(HISTORY);
+}

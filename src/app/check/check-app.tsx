@@ -6,7 +6,19 @@ import { GarmentTile, OutfitBoard, OutfitResults, RenderTimeline, ShareVerdict, 
 import { getQuota, reserveTryOns } from "@/lib/client/api";
 import { dominantColor, photoIssues, prepareImage } from "@/lib/client/image";
 import { remainingCredits, runPlan, type StepStatus } from "@/lib/client/render";
-import { type ClosetItem, ensureUploaded, loadCloset, loadPerson, saveCloset, savePerson, type StoredPhoto } from "@/lib/client/store";
+import {
+  type ClosetItem,
+  clearHistory,
+  ensureUploaded,
+  type HistoryEntry,
+  loadCloset,
+  loadHistory,
+  loadPerson,
+  recordHistory,
+  saveCloset,
+  savePerson,
+  type StoredPhoto,
+} from "@/lib/client/store";
 import { PERSONAS } from "@/lib/demo";
 import { planRenders } from "@/lib/engine/planner";
 import type { Candidate, Category, Formality, Garment, PhotoIssue } from "@/lib/engine/types";
@@ -73,10 +85,12 @@ export function CheckApp() {
   const candidateBlobs = useMemo(() => (candidateBlob ? [candidateBlob] : []), [candidateBlob]);
   const [candidateUrl] = useObjectUrls(candidateBlobs);
   const generation = useRef(0);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
 
   useEffect(() => {
     (async () => {
-      const [p, c] = await Promise.all([loadPerson(), loadCloset()]);
+      const [p, c, h] = await Promise.all([loadPerson(), loadCloset(), loadHistory()]);
+      setHistory(h);
       setPerson(p);
       setCloset(c);
       if (p) setConsent(true);
@@ -201,6 +215,26 @@ export function CheckApp() {
     () => (candidateGarment ? decide(candidateGarment, closet.map((c) => c.garment)) : null),
     [candidateGarment, closet],
   );
+  // Remember each listing's latest verdict so finds can be compared side by side.
+  useEffect(() => {
+    if (!candidate || !verdict || !candidateGarment) return;
+    const t = setTimeout(() => {
+      recordHistory({
+        uid: candidate.uid,
+        at: Date.now(),
+        name: candidateGarment.name,
+        price: candidateGarment.price,
+        kind: verdict.kind,
+        newOutfits: verdict.newOutfits.length,
+        duplicates: verdict.duplicates.length,
+        thumb: candidate.photo.blob,
+      }).then(setHistory, () => undefined);
+    }, 800);
+    return () => clearTimeout(t);
+  }, [candidate, candidateGarment, verdict]);
+  const historyBlobs = useMemo(() => history.map((h) => h.thumb), [history]);
+  const historyUrls = useObjectUrls(historyBlobs);
+
   const plan = useMemo(() => planRenders(verdict && verdict.kind !== "hold" ? verdict.newOutfits : []), [verdict]);
 
   const render = () =>
@@ -356,6 +390,30 @@ export function CheckApp() {
             </div>
           )}
         </section>
+        {history.length > 0 && (
+          <section className="rounded-card border border-line bg-card p-5" aria-label="Recent checks">
+            <div className="flex items-center">
+              <h2 className="font-semibold">Recent checks</h2>
+              <button type="button" onClick={() => clearHistory().then(() => setHistory([]))} className="ml-auto text-xs text-muted underline">
+                Clear
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-muted">Compare finds before you decide. Kept only in this browser.</p>
+            <ul className="mt-3 space-y-2 text-sm">
+              {history.map((h, i) => (
+                <li key={h.uid} className="flex items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={historyUrls[i]} alt="" className="h-10 w-10 rounded-lg bg-white object-contain" />
+                  <span className="min-w-0 flex-1 truncate">{h.name}{h.price !== null ? ` · $${h.price.toFixed(2)}` : ""}</span>
+                  <span className="shrink-0 text-xs text-muted">{h.kind === "hold" ? "–" : `${h.newOutfits} new · ${h.duplicates} alike`}</span>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold text-white ${{ buy: "bg-buy", think_twice: "bg-think", skip: "bg-skip", hold: "bg-hold" }[h.kind]}`}>
+                    {{ buy: "Buy", think_twice: "Think twice", skip: "Skip", hold: "Hold" }[h.kind]}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
 
       <div className="space-y-4" aria-live="polite">
