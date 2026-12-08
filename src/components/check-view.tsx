@@ -1,9 +1,9 @@
 "use client";
 
-import { AlertTriangle, Check, Clock, Copy, Layers, Loader2, Shirt, X } from "lucide-react";
+import { AlertTriangle, Check, Clock, Copy, Layers, Loader2, Share2, Shirt, X } from "lucide-react";
 import { ReactCompareSlider, ReactCompareSliderImage } from "react-compare-slider";
 import { colorName, toHex } from "@/lib/engine/color";
-import type { Garment, RenderPlan, Verdict, VerdictKind } from "@/lib/engine/types";
+import type { Garment, Outfit, RenderPlan, Verdict, VerdictKind } from "@/lib/engine/types";
 import type { StepStatus } from "@/lib/client/render";
 
 const BADGE: Record<VerdictKind, { label: string; className: string; Icon: typeof Check }> = {
@@ -176,5 +176,68 @@ export function OutfitResults({
       })}
     </div>
     </div>
+  );
+}
+
+/**
+ * Every new outfit the item unlocks, as a flat lay of the actual garments — no
+ * try-on credits needed. Rendered looks are a subset of these.
+ */
+export function OutfitBoard({
+  outfits,
+  imageFor,
+  highlightId,
+}: {
+  outfits: Outfit[];
+  imageFor: (garmentId: string) => string | undefined;
+  highlightId: string;
+}) {
+  if (outfits.length === 0) return null;
+  return (
+    <section aria-label="All new outfits" className="rounded-card border border-line bg-card p-5">
+      <h3 className="font-semibold">All {outfits.length} new outfit{outfits.length === 1 ? "" : "s"} it unlocks</h3>
+      <p className="mt-1 text-xs text-muted">Flat lays of the pieces you own plus the item (outlined). Free to compute — no try-ons used.</p>
+      <ol className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {outfits.map((o, i) => (
+          <li key={o.garments.map((g) => g.id).join("+")} className="rounded-xl bg-paper p-2">
+            <div className="flex gap-1">
+              {o.garments.map((g) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  key={g.id}
+                  src={imageFor(g.id)}
+                  alt={g.name}
+                  className={`aspect-square min-w-0 flex-1 rounded-lg bg-white object-contain p-1 ${g.id === highlightId ? "ring-2 ring-accent" : ""}`}
+                />
+              ))}
+            </div>
+            <p className="mt-1.5 text-[11px] leading-snug text-muted">
+              <span className="font-medium text-ink">Outfit {i + 1}</span> · {o.reasons[0]}
+            </p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** Ask-a-friend: share the verdict as text (native share sheet, or copy to clipboard). */
+export function ShareVerdict({ verdict, itemName, price }: { verdict: Verdict; itemName: string; price: number | null }) {
+  const text = `${BADGE[verdict.kind].label}: "${itemName}"${price !== null ? ` ($${price.toFixed(2)})` : ""} — ${verdict.newOutfits.length} new outfit${verdict.newOutfits.length === 1 ? "" : "s"} with my closet, ${verdict.duplicates.length} look-alike${verdict.duplicates.length === 1 ? "" : "s"} already owned. Would you buy it? (checked with ClosetCheck)`;
+  return (
+    <button
+      type="button"
+      className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-sm"
+      onClick={async () => {
+        if (navigator.share) {
+          await navigator.share({ text, url: "https://closetcheck.vercel.app" }).catch(() => undefined);
+        } else {
+          await navigator.clipboard.writeText(`${text} https://closetcheck.vercel.app`);
+          alert("Copied — paste it to a friend.");
+        }
+      }}
+    >
+      <Share2 size={14} aria-hidden /> Ask a friend
+    </button>
   );
 }

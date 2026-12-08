@@ -2,7 +2,7 @@
 
 import { Camera, Link2, Loader2, Plus, Sparkles, Trash2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { GarmentTile, OutfitResults, RenderTimeline, VerdictCard } from "@/components/check-view";
+import { GarmentTile, OutfitBoard, OutfitResults, RenderTimeline, ShareVerdict, VerdictCard } from "@/components/check-view";
 import { getQuota, reserveTryOns } from "@/lib/client/api";
 import { dominantColor, photoIssues, prepareImage } from "@/lib/client/image";
 import { remainingCredits, runPlan, type StepStatus } from "@/lib/client/render";
@@ -373,6 +373,9 @@ export function CheckApp() {
         ) : (
           <>
             <VerdictCard verdict={verdict} price={candidateGarment?.price ?? null} />
+            <div className="flex justify-end">
+              <ShareVerdict verdict={verdict} itemName={candidateGarment?.name ?? "this item"} price={candidateGarment?.price ?? null} />
+            </div>
             {plan.steps.length > 0 && (
               <div className="rounded-card border border-line bg-card p-5">
                 <button
@@ -402,6 +405,13 @@ export function CheckApp() {
                 <RenderTimeline plan={plan} statuses={statuses} />
               </>
             )}
+            {candidateGarment && verdict.kind !== "hold" && (
+              <OutfitBoard
+                outfits={verdict.newOutfits}
+                highlightId={candidateGarment.id}
+                imageFor={(id) => (id === candidateGarment.id ? candidateUrl : closetUrls[closet.findIndex((c) => c.garment.id === id)])}
+              />
+            )}
           </>
         )}
       </div>
@@ -410,7 +420,7 @@ export function CheckApp() {
 }
 
 function AddGarmentForm({ onAdd }: { onAdd: (file: File, name: string, category: Category, formality: Formality) => void }) {
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [name, setName] = useState("");
   const [category, setCategory] = useState<Category>("top");
   const [formality, setFormality] = useState<Formality>(1);
@@ -419,15 +429,15 @@ function AddGarmentForm({ onAdd }: { onAdd: (file: File, name: string, category:
       className="mt-4 grid grid-cols-2 gap-2 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!file) return;
-        onAdd(file, name, category, formality);
-        setFile(null);
+        // Several photos of the same type can be added at once; each is named from its file unless a name is given.
+        for (const f of files) onAdd(f, files.length === 1 ? name : f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "), category, formality);
+        setFiles([]);
         setName("");
       }}
     >
       <label className="col-span-2 flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2">
-        <Upload size={16} aria-hidden /> {file ? file.name : "Garment photo"}
-        <input type="file" accept="image/*" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+        <Upload size={16} aria-hidden /> {files.length === 0 ? "Garment photo(s) — pick several of one type at once" : files.length === 1 ? files[0].name : `${files.length} photos`}
+        <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
       </label>
       <input placeholder="Name (e.g. Black jeans)" value={name} onChange={(e) => setName(e.target.value)} className="col-span-2 rounded-lg border border-line px-2 py-1.5" aria-label="Garment name" />
       <select value={category} onChange={(e) => setCategory(e.target.value as Category)} className="rounded-lg border border-line px-2 py-1.5" aria-label="Type">
@@ -436,7 +446,7 @@ function AddGarmentForm({ onAdd }: { onAdd: (file: File, name: string, category:
       <select value={formality} onChange={(e) => setFormality(Number(e.target.value) as Formality)} className="rounded-lg border border-line px-2 py-1.5" aria-label="Style">
         {FORMALITY.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
       </select>
-      <button type="submit" disabled={!file} className="col-span-2 inline-flex items-center justify-center gap-1 rounded-full bg-ink px-4 py-2 font-medium text-white disabled:opacity-40">
+      <button type="submit" disabled={files.length === 0} className="col-span-2 inline-flex items-center justify-center gap-1 rounded-full bg-ink px-4 py-2 font-medium text-white disabled:opacity-40">
         <Plus size={16} aria-hidden /> Add
       </button>
     </form>

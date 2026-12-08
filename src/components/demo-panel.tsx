@@ -5,7 +5,7 @@ import { DEMO_RENDERS, PERSONAS, demoRenderKey } from "@/lib/demo";
 import { buildPlan, planRenders } from "@/lib/engine/planner";
 import { decide } from "@/lib/engine/verdict";
 import type { StepStatus } from "@/lib/client/render";
-import { GarmentTile, OutfitResults, RenderTimeline, VerdictCard } from "./check-view";
+import { GarmentTile, OutfitBoard, OutfitResults, RenderTimeline, ShareVerdict, VerdictCard } from "./check-view";
 
 export function DemoPanel() {
   const [personaId, setPersonaId] = useState(PERSONAS[0].id);
@@ -86,6 +86,7 @@ export function DemoPanel() {
 
       <div className="space-y-4">
         <VerdictCard verdict={verdict} price={listing.price} />
+        <div className="flex justify-end"><ShareVerdict verdict={verdict} itemName={listing.name} price={listing.price} /></div>
         {plan.steps.length > 0 ? (
           <>
             <OutfitResults plan={plan} statuses={statuses} personPhoto={persona.photo} totalOutfits={verdict.newOutfits.length} />
@@ -96,6 +97,11 @@ export function DemoPanel() {
             Nothing to render: ClosetCheck skips the try-on when the item adds no new outfit, so no credits are spent.
           </p>
         )}
+        <OutfitBoard
+          outfits={verdict.newOutfits}
+          highlightId={listing.id}
+          imageFor={(id) => (id === listing.id ? listing.image : persona.closet.find((g) => g.id === id)?.image)}
+        />
       </div>
     </div>
   );
