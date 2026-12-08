@@ -11,6 +11,8 @@ export type Garment = {
   category: Category;
   formality: Formality;
   color: Rgb;
+  /** Stripes, checks, florals… Two prints rarely work together; a print counts as its dominant colour otherwise. */
+  patterned?: boolean;
 };
 
 /** Problems found in a photo before any credit is spent. */

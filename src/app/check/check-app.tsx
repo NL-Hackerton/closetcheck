@@ -46,7 +46,7 @@ const ISSUE_TEXT: Record<PhotoIssue, string> = {
 
 type Draft = { photo: StoredPhoto; color: Garment["color"] };
 /** `uid` changes with every new listing photo, so render keys of different listings never collide. */
-type CandidateDraft = Draft & { uid: string; name: string; category: Category | "other"; formality: Formality; price: string };
+type CandidateDraft = Draft & { uid: string; name: string; category: Category | "other"; formality: Formality; price: string; patterned?: boolean };
 
 async function analyse(file: Blob, kind: "person" | "garment"): Promise<Draft> {
   const { blob, bitmap } = await prepareImage(file);
@@ -148,11 +148,11 @@ export function CheckApp() {
       updateCloset(() => items);
     });
 
-  const addClosetItem = (file: File, name: string, category: Category, formality: Formality) =>
+  const addClosetItem = (file: File, name: string, category: Category, formality: Formality, patterned: boolean) =>
     guard("Reading the garment…", async () => {
       const d = await analyse(file, "garment");
       const item: ClosetItem = {
-        garment: { id: `own-${crypto.randomUUID().slice(0, 8)}`, name: name || "My piece", category, formality, color: d.color },
+        garment: { id: `own-${crypto.randomUUID().slice(0, 8)}`, name: name || "My piece", category, formality, color: d.color, patterned },
         photo: d.photo,
       };
       updateCloset((prev) => [...prev, item]);
@@ -205,6 +205,7 @@ export function CheckApp() {
       category: candidate.category === "other" ? "top" : candidate.category,
       formality: candidate.formality,
       color: candidate.color,
+      patterned: candidate.patterned === true,
       price: Number.isFinite(price) ? price : null,
       photoIssues: candidate.photo.issues,
       unsupportedKind: candidate.category === "other",
@@ -382,6 +383,10 @@ export function CheckApp() {
                     {FORMALITY.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
                   </select>
                 </label>
+                <label className="flex items-end gap-2 pb-1">
+                  <input type="checkbox" checked={candidate.patterned === true} onChange={(e) => setCandidate({ ...candidate, patterned: e.target.checked })} />
+                  <span className="text-xs">Print / pattern</span>
+                </label>
                 <label>
                   <span className="text-xs text-muted">Price ($)</span>
                   <input inputMode="decimal" value={candidate.price} onChange={(e) => setCandidate({ ...candidate, price: e.target.value })} className="w-full rounded-lg border border-line px-2 py-1" />
@@ -477,18 +482,19 @@ export function CheckApp() {
   );
 }
 
-function AddGarmentForm({ onAdd }: { onAdd: (file: File, name: string, category: Category, formality: Formality) => void }) {
+function AddGarmentForm({ onAdd }: { onAdd: (file: File, name: string, category: Category, formality: Formality, patterned: boolean) => void }) {
   const [files, setFiles] = useState<File[]>([]);
   const [name, setName] = useState("");
   const [category, setCategory] = useState<Category>("top");
   const [formality, setFormality] = useState<Formality>(1);
+  const [patterned, setPatterned] = useState(false);
   return (
     <form
       className="mt-4 grid grid-cols-2 gap-2 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
         // Several photos of the same type can be added at once; each is named from its file unless a name is given.
-        for (const f of files) onAdd(f, files.length === 1 ? name : f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "), category, formality);
+        for (const f of files) onAdd(f, files.length === 1 ? name : f.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "), category, formality, patterned);
         setFiles([]);
         setName("");
       }}
@@ -504,6 +510,9 @@ function AddGarmentForm({ onAdd }: { onAdd: (file: File, name: string, category:
       <select value={formality} onChange={(e) => setFormality(Number(e.target.value) as Formality)} className="rounded-lg border border-line px-2 py-1.5" aria-label="Style">
         {FORMALITY.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
       </select>
+      <label className="col-span-2 flex items-center gap-2 text-xs">
+        <input type="checkbox" checked={patterned} onChange={(e) => setPatterned(e.target.checked)} /> Print / pattern (stripes, checks, florals)
+      </label>
       <button type="submit" disabled={files.length === 0} className="col-span-2 inline-flex items-center justify-center gap-1 rounded-full bg-ink px-4 py-2 font-medium text-white disabled:opacity-40">
         <Plus size={16} aria-hidden /> Add
       </button>

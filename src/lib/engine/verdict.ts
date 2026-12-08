@@ -20,7 +20,10 @@ function pairScore(a: Garment, b: Garment): { score: number; reasons: string[] }
   const formality = gap === 0 ? 1 : gap === 1 ? 0.75 : 0.1;
   const reasons = [`${colorName(a.color)} + ${colorName(b.color)}: ${h.reason}`];
   if (gap >= 2) reasons.push(`${a.name} and ${b.name} are far apart in formality`);
-  return { score: h.score * formality, reasons };
+  // Print + print clashes; a print next to a plain piece reads as the plain piece's backdrop.
+  const prints = a.patterned && b.patterned ? 0.2 : 1;
+  if (prints < 1) reasons.push(`${a.name} and ${b.name} are both prints`);
+  return { score: h.score * formality * prints, reasons };
 }
 
 function scoreOutfit(garments: Garment[]): Outfit {

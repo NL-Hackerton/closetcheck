@@ -53,7 +53,7 @@ export const PERSONAS: Persona[] = [
       garment("olive-overshirt", "Olive utility overshirt", "outerwear", 1, [82, 85, 56]),
     ],
     listings: [
-      listing(garment("resale-plaid-shirt", "Red flannel plaid shirt", "top", 1, [79, 27, 41]), 18, "thriftbysam", "Very good"),
+      listing({ ...garment("resale-plaid-shirt", "Red flannel plaid shirt", "top", 1, [79, 27, 41]), patterned: true }, 18, "thriftbysam", "Very good"),
     ],
   },
   {
@@ -71,7 +71,7 @@ export const PERSONAS: Persona[] = [
     listings: [
       listing(garment("resale-blue-jeans", "Mid-blue straight jeans", "bottom", 1, [69, 89, 115]), 25, "denimdrawer", "Good"),
       listing(garment("resale-camel-coat", "Camel wool long coat", "outerwear", 2, [138, 107, 82]), 45, "vintage_aisle", "Good, light pilling"),
-      listing(garment("resale-striped-top", "Navy striped long-sleeve top", "top", 1, [73, 87, 106]), 12, "closetclearout", "Like new"),
+      listing({ ...garment("resale-striped-top", "Navy striped long-sleeve top", "top", 1, [73, 87, 106]), patterned: true }, 12, "closetclearout", "Like new"),
     ],
   },
 ];

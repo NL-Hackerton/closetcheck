@@ -83,3 +83,13 @@ describe("verdict edge cases", () => {
     expect(decide(candidate(g("black-dress", "dress", [25, 25, 25])), closet).kind).toBe("hold");
   });
 });
+
+describe("prints", () => {
+  it("does not pair two prints, but pairs a print with plain pieces", () => {
+    const plaid = { ...g("plaid-shirt", "top", [79, 27, 41]), patterned: true };
+    const plainJeans = g("jeans", "bottom", [80, 115, 165]);
+    const checkedTrousers = { ...g("checked-trousers", "bottom", [90, 90, 90]), patterned: true };
+    expect(newOutfits(plaid, [plainJeans]).outfits).toHaveLength(1);
+    expect(newOutfits(plaid, [checkedTrousers]).outfits).toHaveLength(0);
+  });
+});
